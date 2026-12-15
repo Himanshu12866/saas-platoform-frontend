@@ -6,8 +6,10 @@ import cookieParser from "cookie-parser";
 
 import { env } from "./config/env.js";
 import authRoutes from "./modules/auth/auth.routes.js";
-import { errorHandler } from "./middlewares/error.middleware.js";
 
+import { errorHandler } from "./middlewares/error.middleware.js";
+import workspaceRoutes from "./modules/workspace/workspace.routes.js";
+import invitationRoutes from "./modules/invitation/invitation.routes.js";
 const app = express();
 
 app.use(helmet());
@@ -42,7 +44,15 @@ app.get("/api/v1/health", (req, res) => {
 
 // Authentication routes
 app.use("/api/v1/auth", authRoutes);
+app.use("/api/v1/auth", authRoutes);
 
+app.use("/api/v1/workspaces", workspaceRoutes);
+
+app.use("/api/v1/auth", authRoutes);
+
+app.use("/api/v1", invitationRoutes);
+
+app.use("/api/v1/workspaces", workspaceRoutes);
 // Unknown routes
 app.use((req, res) => {
   res.status(404).json({
