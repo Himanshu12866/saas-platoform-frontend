@@ -21,8 +21,7 @@ export default function AuthProvider({ children }) {
 
   if (status === "checking") {
     return (
-      <div className="min-h-screen bg-slate-950 text-white
-        flex flex-col items-center justify-center gap-4">
+      <div className="min-h-screen bg-slate-950 text-white flex flex-col items-center justify-center gap-4">
 
         <Layers size={45} className="text-indigo-500" />
 
@@ -42,11 +41,8 @@ export default function AuthProvider({ children }) {
 
   if (status === "error") {
     return (
-      <div className="min-h-screen bg-slate-950 text-white
-        flex flex-col items-center justify-center gap-4">
-
+      <div className="min-h-screen bg-slate-950 text-white flex flex-col items-center justify-center gap-4">
         <h1>Unable to verify your session</h1>
-
         <button
           onClick={retryInitialization}
           className="bg-indigo-600 rounded-lg px-5 py-2"
