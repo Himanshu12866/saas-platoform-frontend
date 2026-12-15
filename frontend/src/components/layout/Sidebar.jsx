@@ -2,11 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import {
-  useParams,
-  usePathname,
-  useRouter,
-} from "next/navigation";
+import { useParams, usePathname, useRouter } from "next/navigation";
 
 import {
   Layers,
@@ -16,14 +12,14 @@ import {
   Settings,
   Plus,
   LogOut,
+  FolderKanban,
 } from "lucide-react";
 
 import toast from "react-hot-toast";
 
 import { useAuthStore } from "@/store/authStore";
 import { useWorkspaceStore } from "@/store/workspaceStore";
-import CreateWorkspaceModal from
-  "@/components/workspace/CreateWorkspaceModal";
+import CreateWorkspaceModal from "@/components/workspace/CreateWorkspaceModal";
 
 export default function Sidebar() {
   const router = useRouter();
@@ -35,18 +31,14 @@ export default function Sidebar() {
   const user = useAuthStore((state) => state.user);
   const logout = useAuthStore((state) => state.logout);
 
-  const workspaces = useWorkspaceStore(
-    (state) => state.workspaces
-  );
+  const workspaces = useWorkspaceStore((state) => state.workspaces);
 
   const reset = useWorkspaceStore((state) => state.reset);
 
   const [showCreate, setShowCreate] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
 
-  const activeWorkspace = workspaces.find(
-    (item) => item._id === workspaceId
-  );
+  const activeWorkspace = workspaces.find((item) => item._id === workspaceId);
 
   const navigation = [
     {
@@ -70,6 +62,11 @@ export default function Sidebar() {
             label: "Settings",
             href: `/workspaces/${workspaceId}/settings`,
             icon: Settings,
+          },
+          {
+            label: "Projects",
+            href: `/workspaces/${workspaceId}/projects`,
+            icon: FolderKanban,
           },
         ]
       : []),
@@ -100,17 +97,12 @@ export default function Sidebar() {
           bg-slate-900 border-b lg:border-b-0
           lg:border-r border-slate-800 p-4"
       >
-        <Link
-          href="/dashboard"
-          className="flex items-center gap-3 px-2 py-4"
-        >
+        <Link href="/dashboard" className="flex items-center gap-3 px-2 py-4">
           <div className="bg-indigo-600 rounded-lg p-2">
             <Layers size={24} />
           </div>
 
-          <span className="text-xl font-bold">
-            WorkForge
-          </span>
+          <span className="text-xl font-bold">WorkForge</span>
         </Link>
 
         {/* Workspace switcher */}
@@ -128,9 +120,7 @@ export default function Sidebar() {
             onChange={(event) => {
               const id = event.target.value;
 
-              router.push(
-                id ? `/workspaces/${id}` : "/dashboard"
-              );
+              router.push(id ? `/workspaces/${id}` : "/dashboard");
             }}
             className="w-full mt-2 bg-slate-950 border
               border-slate-700 rounded-lg px-3 py-3
@@ -139,10 +129,7 @@ export default function Sidebar() {
             <option value="">All workspaces</option>
 
             {workspaces.map((workspace) => (
-              <option
-                key={workspace._id}
-                value={workspace._id}
-              >
+              <option key={workspace._id} value={workspace._id}>
                 {workspace.name}
               </option>
             ))}
@@ -161,14 +148,19 @@ export default function Sidebar() {
 
         {/* Navigation */}
         <nav className="flex-1 flex flex-col gap-1 mt-4">
-          <p className="text-xs text-slate-500
-            uppercase px-3 mb-3">
+          <p
+            className="text-xs text-slate-500
+            uppercase px-3 mb-3"
+          >
             Workspace
           </p>
 
           {navigation.map((item) => {
             const Icon = item.icon;
-            const isActive = pathname === item.href;
+            const isActive =
+              pathname === item.href ||
+              (item.href === `/workspaces/${workspaceId}/projects` &&
+                pathname.startsWith(`${item.href}/`));
 
             return (
               <Link
@@ -191,24 +183,22 @@ export default function Sidebar() {
         </nav>
 
         {/* User account */}
-        <div className="border-t border-slate-800
-          mt-5 pt-5 flex items-center gap-3">
-
-          <div className="w-10 h-10 rounded-full
+        <div
+          className="border-t border-slate-800
+          mt-5 pt-5 flex items-center gap-3"
+        >
+          <div
+            className="w-10 h-10 rounded-full
             bg-indigo-600 flex items-center justify-center
-            shrink-0 font-semibold">
-
+            shrink-0 font-semibold"
+          >
             {user?.name?.slice(0, 2).toUpperCase()}
           </div>
 
           <div className="flex-1 min-w-0">
-            <p className="font-medium text-sm truncate">
-              {user?.name}
-            </p>
+            <p className="font-medium text-sm truncate">{user?.name}</p>
 
-            <p className="text-xs text-slate-500 truncate">
-              {user?.email}
-            </p>
+            <p className="text-xs text-slate-500 truncate">{user?.email}</p>
           </div>
 
           <button
@@ -225,9 +215,7 @@ export default function Sidebar() {
       </aside>
 
       {showCreate && (
-        <CreateWorkspaceModal
-          onClose={() => setShowCreate(false)}
-        />
+        <CreateWorkspaceModal onClose={() => setShowCreate(false)} />
       )}
     </>
   );

@@ -44,7 +44,7 @@ export const createProject = async ({
 // Get workspace projects
 export const getProjects = async (
   workspaceId,
-  { status, archived, page, limit }
+  { status, archived, page, limit, search  }
 ) => {
   const filter = {
     workspaceId,
@@ -189,6 +189,26 @@ export const restoreProject = async (
       "Archived project not found"
     );
   }
+if (search) {
+  const escapedSearch = search.replace(
+    /[.*+?^${}()|[\]\\]/g,
+    "\\$&"
+  );
 
+  filter.$or = [
+    {
+      name: {
+        $regex: escapedSearch,
+        $options: "i",
+      },
+    },
+    {
+      key: {
+        $regex: escapedSearch,
+        $options: "i",
+      },
+    },
+  ];
+}
   return project;
 };

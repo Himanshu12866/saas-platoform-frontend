@@ -61,6 +61,8 @@ export const updateProjectSchema = projectFields
 
 export const listProjectsSchema = z
   .object({
+    search: z.string().trim().max(100).optional(),
+
     status: z.enum(PROJECT_STATUS_VALUES).optional(),
 
     archived: z.enum(["true", "false"]).default("false"),
