@@ -10,6 +10,8 @@ import authRoutes from "./modules/auth/auth.routes.js";
 import { errorHandler } from "./middlewares/error.middleware.js";
 import workspaceRoutes from "./modules/workspace/workspace.routes.js";
 import invitationRoutes from "./modules/invitation/invitation.routes.js";
+import projectRoutes from "./modules/project/project.routes.js";
+
 const app = express();
 
 app.use(helmet());
@@ -18,7 +20,7 @@ app.use(
   cors({
     origin: env.clientUrl,
     credentials: true,
-  })
+  }),
 );
 
 // Body parsing middleware — IMPORTANT
@@ -33,9 +35,7 @@ app.get("/api/v1/health", (req, res) => {
 
   res.status(isConnected ? 200 : 503).json({
     success: isConnected,
-    message: isConnected
-      ? "WorkForge API is running"
-      : "Database unavailable",
+    message: isConnected ? "WorkForge API is running" : "Database unavailable",
     database: isConnected ? "connected" : "disconnected",
     uptime: process.uptime(),
     timestamp: new Date().toISOString(),
@@ -44,15 +44,15 @@ app.get("/api/v1/health", (req, res) => {
 
 // Authentication routes
 app.use("/api/v1/auth", authRoutes);
-app.use("/api/v1/auth", authRoutes);
-
 app.use("/api/v1/workspaces", workspaceRoutes);
-
-app.use("/api/v1/auth", authRoutes);
-
 app.use("/api/v1", invitationRoutes);
 
 app.use("/api/v1/workspaces", workspaceRoutes);
+// New project routes
+app.use(
+  "/api/v1/workspaces/:workspaceId/projects",
+  projectRoutes
+);
 // Unknown routes
 app.use((req, res) => {
   res.status(404).json({
