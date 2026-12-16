@@ -5,7 +5,7 @@ import { useParams } from "next/navigation";
 
 import Link from "next/link";
 import toast from "react-hot-toast";
-
+import TaskManagement from "@/components/task/TaskManagement";
 import {
   ArrowLeft,
   Pencil,
@@ -134,13 +134,13 @@ function ProjectDetails({
     try {
       const updated = isArchived
         ? await projectService.restore(
-            workspaceId,
-            projectId
-          )
+          workspaceId,
+          projectId
+        )
         : await projectService.archive(
-            workspaceId,
-            projectId
-          );
+          workspaceId,
+          projectId
+        );
 
       updateLocalProject(updated);
 
@@ -335,25 +335,14 @@ function ProjectDetails({
         </div>
       </section>
 
-      {/* Future task management section */}
-      <section className="border border-dashed
-        border-slate-700 rounded-xl
-        text-center py-16 px-5 mt-6">
-
-        <ListChecks
-          size={42}
-          className="text-slate-600 mx-auto"
-        />
-
-        <h2 className="text-lg font-semibold mt-4">
-          Project tasks
-        </h2>
-
-        <p className="text-sm text-slate-400 mt-2">
-          Task management and Kanban boards
-          will be available in the next module.
-        </p>
-      </section>
+      <TaskManagement
+        key={`${workspaceId}:${projectId}`}
+        workspaceId={workspaceId}
+        projectId={projectId}
+        projectName={project.name}
+        currentRole={workspace.role}
+        projectArchived={isArchived}
+      />
 
       {/* Edit modal */}
       {showEdit && canManage && !isArchived && (

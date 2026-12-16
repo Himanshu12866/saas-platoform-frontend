@@ -11,7 +11,7 @@ import { errorHandler } from "./middlewares/error.middleware.js";
 import workspaceRoutes from "./modules/workspace/workspace.routes.js";
 import invitationRoutes from "./modules/invitation/invitation.routes.js";
 import projectRoutes from "./modules/project/project.routes.js";
-
+import taskRoutes from "./modules/task/task.routes.js";
 const app = express();
 
 app.use(helmet());
@@ -48,6 +48,11 @@ app.use("/api/v1/workspaces", workspaceRoutes);
 app.use("/api/v1", invitationRoutes);
 
 app.use("/api/v1/workspaces", workspaceRoutes);
+// Task routes
+app.use(
+  "/api/v1/workspaces/:workspaceId/projects/:projectId/tasks",
+  taskRoutes
+);
 // New project routes
 app.use(
   "/api/v1/workspaces/:workspaceId/projects",

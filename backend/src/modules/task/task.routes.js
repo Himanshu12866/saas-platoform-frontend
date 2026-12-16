@@ -1,0 +1,79 @@
+import express from "express";
+
+import {
+  create,
+  getAll,
+  getOne,
+  update,
+  changeStatus,
+  archive,
+  restore,
+  summary,
+} from "./task.controller.js";
+
+import {
+  protect,
+} from "../../middlewares/auth.middleware.js";
+
+import {
+  requireWorkspaceMember,
+  requireWorkspaceRole,
+} from "../../middlewares/workspace.middleware.js";
+
+import {
+  WORKSPACE_ROLES,
+} from "../../constants/roles.js";
+
+const router = express.Router({
+  mergeParams: true,
+});
+
+// Authentication and membership required for all routes
+router.use(protect);
+router.use(requireWorkspaceMember);
+
+const manageTasks = requireWorkspaceRole(
+  WORKSPACE_ROLES.OWNER,
+  WORKSPACE_ROLES.ADMIN
+);
+
+// Create task
+router.post("/", manageTasks, create);
+
+// Get tasks
+router.get("/", getAll);
+
+// Get summary
+router.get("/summary", summary);
+
+// Get single task
+router.get("/:taskId", getOne);
+
+// Update task details
+router.patch(
+  "/:taskId",
+  manageTasks,
+  update
+);
+
+// Update status
+router.patch(
+  "/:taskId/status",
+  changeStatus
+);
+
+// Archive task
+router.patch(
+  "/:taskId/archive",
+  manageTasks,
+  archive
+);
+
+// Restore task
+router.patch(
+  "/:taskId/restore",
+  manageTasks,
+  restore
+);
+
+export default router;

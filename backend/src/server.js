@@ -7,6 +7,7 @@ import Workspace from "./modules/workspace/workspace.model.js";
 import WorkspaceMember from "./modules/workspace/workspaceMember.model.js";
 import Invitation from "./modules/invitation/invitation.model.js";
 import Project from "./modules/project/project.model.js";
+import Task from "./modules/task/task.model.js";
 const startServer = async () => {
   try {
     await connectDB();
@@ -16,6 +17,7 @@ const startServer = async () => {
       Workspace.init(),
       WorkspaceMember.init(),
       Invitation.init(),
+      Task.init(),
       Project.init(),
     ]);
     const server = app.listen(env.port, () => {

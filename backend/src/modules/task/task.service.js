@@ -1,0 +1,478 @@
+import mongoose from "mongoose";
+
+import Task from "./task.model.js";
+import Project from "../project/project.model.js";
+
+import WorkspaceMember from
+    "../workspace/workspaceMember.model.js";
+
+import ApiError from "../../utils/ApiError.js";
+
+import {
+    TASK_STATUS,
+    TASK_STATUS_VALUES,
+} from "../../constants/task.js";
+
+import {
+    WORKSPACE_ROLES,
+} from "../../constants/roles.js";
+
+// Validate project ID and scope it to a workspace
+const projectFilter = (workspaceId, projectId) => {
+    if (!mongoose.isObjectIdOrHexString(projectId)) {
+        throw new ApiError(400, "Invalid project ID");
+    }
+
+    return {
+        _id: projectId,
+        workspaceId,
+    };
+};
+
+// Validate task ID and scope it to a project
+const taskFilter = (workspaceId, projectId, taskId) => {
+    if (!mongoose.isObjectIdOrHexString(taskId)) {
+        throw new ApiError(400, "Invalid task ID");
+    }
+
+    return {
+        _id: taskId,
+        workspaceId,
+        projectId,
+    };
+};
+
+// Verify that the project belongs to this workspace
+const getProject = async (
+    workspaceId,
+    projectId,
+    session = null
+) => {
+    const project = await Project.findOne(
+        projectFilter(workspaceId, projectId)
+    )
+        .session(session)
+        .lean();
+
+    if (!project) {
+        throw new ApiError(404, "Project not found");
+    }
+
+    return project;
+};
+
+// Verify that an assignee is a workspace member
+const validateAssignee = async (
+    workspaceId,
+    assigneeId,
+    session
+) => {
+    // Null means the task is unassigned
+    if (assigneeId == null) return;
+
+    const member = await WorkspaceMember.exists({
+        workspaceId,
+        userId: assigneeId,
+    }).session(session);
+
+    if (!member) {
+        throw new ApiError(
+            400,
+            "Assignee must be a member of this workspace"
+        );
+    }
+};
+
+// Transaction helper for all task mutations
+const withTaskMutation = async ({
+    workspaceId,
+    projectId,
+    allocateNumber = false,
+    operation,
+}) => {
+    return mongoose.connection.transaction(
+        async (session) => {
+            const increments = {
+                taskRevision: 1,
+            };
+
+            if (allocateNumber) {
+                increments.taskCounter = 1;
+            }
+
+            const project = await Project.findOneAndUpdate(
+                {
+                    ...projectFilter(workspaceId, projectId),
+                    archivedAt: null,
+                },
+                {
+                    $inc: increments,
+                },
+                {
+                    new: true,
+                    session,
+                }
+            );
+
+            if (!project) {
+                await getProject(
+                    workspaceId,
+                    projectId,
+                    session
+                );
+
+                throw new ApiError(
+                    409,
+                    "Restore the archived project before modifying tasks"
+                );
+            }
+
+            return operation(project, session);
+        }
+    );
+};
+
+// Create task
+export const createTask = async ({
+    workspaceId,
+    projectId,
+    userId,
+    data,
+}) => {
+    return withTaskMutation({
+        workspaceId,
+        projectId,
+        allocateNumber: true,
+
+        operation: async (project, session) => {
+            await validateAssignee(
+                workspaceId,
+                data.assigneeId,
+                session
+            );
+
+            const [task] = await Task.create(
+                [
+                    {
+                        ...data,
+                        workspaceId,
+                        projectId,
+                        createdBy: userId,
+                        number: project.taskCounter,
+                        taskKey: `${project.key}-${project.taskCounter}`,
+                    },
+                ],
+                {
+                    session,
+                }
+            );
+
+            return task;
+        },
+    });
+};
+
+// Get all project tasks
+export const getTasks = async ({
+    workspaceId,
+    projectId,
+    query,
+}) => {
+    await getProject(workspaceId, projectId);
+
+    const {
+        status,
+        priority,
+        assigneeId,
+        archived,
+        page,
+        limit,
+    } = query;
+
+    const filter = {
+        workspaceId,
+        projectId,
+
+        archivedAt:
+            archived === "true"
+                ? { $ne: null }
+                : null,
+    };
+
+    if (status) {
+        filter.status = status;
+    }
+
+    if (priority) {
+        filter.priority = priority;
+    }
+
+    if (assigneeId) {
+        filter.assigneeId =
+            assigneeId === "unassigned"
+                ? null
+                : assigneeId;
+    }
+
+    const skip = (page - 1) * limit;
+
+    const [tasks, total] = await Promise.all([
+        Task.find(filter)
+            .select("-__v")
+            .sort({ number: -1 })
+            .skip(skip)
+            .limit(limit)
+            .lean(),
+
+        Task.countDocuments(filter),
+    ]);
+
+    return {
+        tasks,
+
+        pagination: {
+            total,
+            page,
+            limit,
+            totalPages: Math.ceil(total / limit),
+            hasNextPage: skip + limit < total,
+        },
+    };
+};
+
+// Get single task
+export const getTaskById = async (
+    workspaceId,
+    projectId,
+    taskId
+) => {
+    await getProject(workspaceId, projectId);
+
+    const task = await Task.findOne(
+        taskFilter(workspaceId, projectId, taskId)
+    )
+        .select("-__v")
+        .lean();
+
+    if (!task) {
+        throw new ApiError(404, "Task not found");
+    }
+
+    return task;
+};
+
+// Update task details
+export const updateTask = async ({
+    workspaceId,
+    projectId,
+    taskId,
+    data,
+}) => {
+    return withTaskMutation({
+        workspaceId,
+        projectId,
+
+        operation: async (project, session) => {
+            if (data.assigneeId !== undefined) {
+                await validateAssignee(
+                    workspaceId,
+                    data.assigneeId,
+                    session
+                );
+            }
+
+            const task = await Task.findOneAndUpdate(
+                {
+                    ...taskFilter(
+                        workspaceId,
+                        projectId,
+                        taskId
+                    ),
+                    archivedAt: null,
+                },
+                {
+                    $set: data,
+                },
+                {
+                    new: true,
+                    runValidators: true,
+                    session,
+                }
+            );
+
+            if (!task) {
+                throw new ApiError(
+                    404,
+                    "Task not found or is archived"
+                );
+            }
+
+            return task;
+        },
+    });
+};
+
+// Update task status
+export const updateTaskStatus = async ({
+    workspaceId,
+    projectId,
+    taskId,
+    userId,
+    requesterRole,
+    status,
+}) => {
+    return withTaskMutation({
+        workspaceId,
+        projectId,
+
+        operation: async (project, session) => {
+            const filter = {
+                ...taskFilter(
+                    workspaceId,
+                    projectId,
+                    taskId
+                ),
+                archivedAt: null,
+            };
+
+            const canManage = [
+                WORKSPACE_ROLES.OWNER,
+                WORKSPACE_ROLES.ADMIN,
+            ].includes(requesterRole);
+
+            // Ordinary members can update only assigned tasks
+            if (!canManage) {
+                filter.assigneeId = userId;
+            }
+
+            const task = await Task.findOneAndUpdate(
+                filter,
+                {
+                    $set: { status },
+                },
+                {
+                    new: true,
+                    runValidators: true,
+                    session,
+                }
+            );
+
+            if (!task) {
+                throw new ApiError(
+                    404,
+                    "Task not found or status update not permitted"
+                );
+            }
+
+            return task;
+        },
+    });
+};
+
+// Archive or restore task
+export const setTaskArchived = async ({
+    workspaceId,
+    projectId,
+    taskId,
+    archived,
+}) => {
+    return withTaskMutation({
+        workspaceId,
+        projectId,
+
+        operation: async (project, session) => {
+            const task = await Task.findOneAndUpdate(
+                {
+                    ...taskFilter(
+                        workspaceId,
+                        projectId,
+                        taskId
+                    ),
+
+                    archivedAt: archived
+                        ? null
+                        : { $ne: null },
+                },
+                {
+                    $set: {
+                        archivedAt: archived
+                            ? new Date()
+                            : null,
+                    },
+                },
+                {
+                    new: true,
+                    session,
+                }
+            );
+
+            if (!task) {
+                throw new ApiError(
+                    404,
+                    "Task not found or already in requested archive state"
+                );
+            }
+
+            return task;
+        },
+    });
+};
+
+// Calculate project task statistics
+export const getTaskSummary = async (
+    workspaceId,
+    projectId
+) => {
+    const project = await getProject(
+        workspaceId,
+        projectId
+    );
+
+    const results = await Task.aggregate([
+        {
+            $match: {
+                workspaceId: project.workspaceId,
+                projectId: project._id,
+                archivedAt: null,
+            },
+        },
+
+        {
+            $group: {
+                _id: "$status",
+                count: { $sum: 1 },
+            },
+        },
+    ]);
+
+    const byStatus = Object.fromEntries(
+        TASK_STATUS_VALUES.map((status) => [
+            status,
+            0,
+        ])
+    );
+
+    for (const result of results) {
+        byStatus[result._id] = result.count;
+    }
+
+    const total = Object.values(byStatus).reduce(
+        (sum, count) => sum + count,
+        0
+    );
+
+    const completed = byStatus[TASK_STATUS.DONE];
+
+    const progress =
+        total === 0
+            ? 0
+            : Math.round((completed / total) * 100);
+
+    return {
+        total,
+        completed,
+        remaining: total - completed,
+        progress,
+        byStatus,
+    };
+};
