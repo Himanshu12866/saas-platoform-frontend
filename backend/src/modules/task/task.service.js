@@ -16,7 +16,10 @@ import {
 import {
     WORKSPACE_ROLES,
 } from "../../constants/roles.js";
-
+import {
+    recordTaskActivity,
+    TASK_ACTIVITY,
+} from "./activity/activity.writer.js";
 // Validate project ID and scope it to a workspace
 const projectFilter = (workspaceId, projectId) => {
     if (!mongoose.isObjectIdOrHexString(projectId)) {
@@ -84,7 +87,7 @@ const validateAssignee = async (
 };
 
 // Transaction helper for all task mutations
-const withTaskMutation = async ({
+export const withTaskMutation = async ({
     workspaceId,
     projectId,
     allocateNumber = false,
@@ -169,6 +172,18 @@ export const createTask = async ({
                     session,
                 }
             );
+            await recordTaskActivity({
+                workspaceId,
+                projectId,
+                taskId: task._id,
+                actorId: userId,
+                action: TASK_ACTIVITY.TASK_CREATED,
+                details: {
+                    toStatus: task.status,
+                    toAssigneeId: task.assigneeId,
+                },
+                session,
+            });
 
             return task;
         },
@@ -265,17 +280,49 @@ export const getTaskById = async (
 };
 
 // Update task details
+const normalizeActivityValue = (value) => {
+    if (value == null) return null;
+
+    if (value instanceof Date) {
+        return value.toISOString();
+    }
+
+    return String(value);
+};
+
 export const updateTask = async ({
     workspaceId,
     projectId,
     taskId,
+    userId,
     data,
-}) => {
-    return withTaskMutation({
+}) =>
+    withTaskMutation({
         workspaceId,
         projectId,
 
         operation: async (project, session) => {
+            const filter = {
+                ...taskFilter(
+                    workspaceId,
+                    projectId,
+                    taskId
+                ),
+                archivedAt: null,
+            };
+
+            // Get previous task values
+            const previousTask = await Task.findOne(filter)
+                .session(session)
+                .lean();
+
+            if (!previousTask) {
+                throw new ApiError(
+                    404,
+                    "Task not found or is archived"
+                );
+            }
+
             if (data.assigneeId !== undefined) {
                 await validateAssignee(
                     workspaceId,
@@ -285,14 +332,7 @@ export const updateTask = async ({
             }
 
             const task = await Task.findOneAndUpdate(
-                {
-                    ...taskFilter(
-                        workspaceId,
-                        projectId,
-                        taskId
-                    ),
-                    archivedAt: null,
-                },
+                filter,
                 {
                     $set: data,
                 },
@@ -303,17 +343,40 @@ export const updateTask = async ({
                 }
             );
 
-            if (!task) {
-                throw new ApiError(
-                    404,
-                    "Task not found or is archived"
-                );
+            // Compare previous and updated values
+            const changedFields = Object.keys(data).filter(
+                (field) =>
+                    normalizeActivityValue(previousTask[field]) !==
+                    normalizeActivityValue(task[field])
+            );
+
+            if (changedFields.length > 0) {
+                const details = {
+                    changedFields,
+                };
+
+                if (changedFields.includes("assigneeId")) {
+                    details.fromAssigneeId =
+                        previousTask.assigneeId ?? null;
+
+                    details.toAssigneeId =
+                        task.assigneeId ?? null;
+                }
+
+                await recordTaskActivity({
+                    workspaceId,
+                    projectId,
+                    taskId,
+                    actorId: userId,
+                    action: TASK_ACTIVITY.TASK_UPDATED,
+                    details,
+                    session,
+                });
             }
 
             return task;
         },
     });
-};
 
 // Update task status
 export const updateTaskStatus = async ({
@@ -375,7 +438,21 @@ export const updateTaskStatus = async ({
                     session,
                 }
             );
-
+            await recordTaskActivity({
+                workspaceId,
+                projectId,
+                taskId,
+                actorId: userId,
+                action: TASK_ACTIVITY.TASK_STATUS_CHANGED,
+                details: {
+                    fromStatus: existingTask.status,
+                    toStatus: task.status,
+                },
+                session,
+            });
+            if (existingTask.status === status) {
+                return existingTask;
+            }
             return task;
         },
     });
@@ -385,9 +462,10 @@ export const setTaskArchived = async ({
     workspaceId,
     projectId,
     taskId,
+    userId,
     archived,
-}) => {
-    return withTaskMutation({
+}) =>
+    withTaskMutation({
         workspaceId,
         projectId,
 
@@ -406,9 +484,12 @@ export const setTaskArchived = async ({
                 },
                 {
                     $set: {
-                        archivedAt: archived ? new Date() : null,
+                        archivedAt: archived
+                            ? new Date()
+                            : null,
+
                         boardPosition: null,
-                    }
+                    },
                 },
                 {
                     new: true,
@@ -423,11 +504,22 @@ export const setTaskArchived = async ({
                 );
             }
 
+            await recordTaskActivity({
+                workspaceId,
+                projectId,
+                taskId,
+                actorId: userId,
+
+                action: archived
+                    ? TASK_ACTIVITY.TASK_ARCHIVED
+                    : TASK_ACTIVITY.TASK_RESTORED,
+
+                session,
+            });
+
             return task;
         },
     });
-};
-
 // Calculate project task statistics
 export const getTaskSummary = async (
     workspaceId,
@@ -703,7 +795,40 @@ export const moveTask = async ({
                     ordered: true,
                 });
             }
+            const originalColumn = board.tasks.filter(
+                (task) => task.status === movingTask.status
+            );
 
+            const statusChanged = movingTask.status !== status;
+
+            const orderChanged =
+                statusChanged ||
+                originalColumn.some(
+                    (task, index) =>
+                        String(task._id) !==
+                        String(destinationTasks[index]?._id)
+                );
+
+            if (orderChanged) {
+                await recordTaskActivity({
+                    workspaceId,
+                    projectId,
+                    taskId,
+                    actorId: userId,
+
+                    action: statusChanged
+                        ? TASK_ACTIVITY.TASK_STATUS_CHANGED
+                        : TASK_ACTIVITY.TASK_REORDERED,
+
+                    details: {
+                        fromStatus: movingTask.status,
+                        toStatus: status,
+                        beforeTaskId: beforeTaskId ?? null,
+                    },
+
+                    session,
+                });
+            }
             // Return the updated board
             return buildBoardSnapshot(project, session);
         },

@@ -84,4 +84,26 @@ export const taskService = {
 
     return response.data.data;
   },
+
+  getBoard: async (workspaceId, projectId) => {
+    const response = await api.get(
+      `${baseUrl(workspaceId, projectId)}/board`
+    );
+
+    return response.data.data;
+  },
+
+  moveTask: async (
+    workspaceId,
+    projectId,
+    taskId,
+    data
+  ) => {
+    const response = await api.patch(
+      `${baseUrl(workspaceId, projectId)}/${taskId}/move`,
+      data
+    );
+
+    return response.data.data;
+  },
 };

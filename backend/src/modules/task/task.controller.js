@@ -80,7 +80,8 @@ export const update = asyncHandler(async (req, res) => {
     workspaceId: req.workspace.id,
     projectId: req.params.projectId,
     taskId: req.params.taskId,
-    data,
+    userId: req.user.id,
+    data: updateTaskSchema.parse(req.body),
   });
 
   res.status(200).json({
@@ -119,6 +120,7 @@ export const archive = asyncHandler(async (req, res) => {
     workspaceId: req.workspace.id,
     projectId: req.params.projectId,
     taskId: req.params.taskId,
+    userId: req.user.id,
     archived: true,
   });
 
@@ -135,6 +137,7 @@ export const restore = asyncHandler(async (req, res) => {
     workspaceId: req.workspace.id,
     projectId: req.params.projectId,
     taskId: req.params.taskId,
+    userId: req.user.id,
     archived: false,
   });
 

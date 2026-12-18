@@ -5,7 +5,8 @@ import { useParams } from "next/navigation";
 
 import Link from "next/link";
 import toast from "react-hot-toast";
-import TaskManagement from "@/components/task/TaskManagement";
+// import TaskManagement from "@/components/task/TaskManagement";
+import ProjectTaskViews from "@/components/task/ProjectTaskViews";
 import {
   ArrowLeft,
   Pencil,
@@ -335,7 +336,15 @@ function ProjectDetails({
         </div>
       </section>
 
-      <TaskManagement
+      {/* <TaskManagement
+        key={`${workspaceId}:${projectId}`}
+        workspaceId={workspaceId}
+        projectId={projectId}
+        projectName={project.name}
+        currentRole={workspace.role}
+        projectArchived={isArchived}
+      /> */}
+      <ProjectTaskViews
         key={`${workspaceId}:${projectId}`}
         workspaceId={workspaceId}
         projectId={projectId}
@@ -343,7 +352,6 @@ function ProjectDetails({
         currentRole={workspace.role}
         projectArchived={isArchived}
       />
-
       {/* Edit modal */}
       {showEdit && canManage && !isArchived && (
         <ProjectFormModal

@@ -8,6 +8,8 @@ import WorkspaceMember from "./modules/workspace/workspaceMember.model.js";
 import Invitation from "./modules/invitation/invitation.model.js";
 import Project from "./modules/project/project.model.js";
 import Task from "./modules/task/task.model.js";
+import TaskComment from "./modules/task/comment/comment.model.js";
+import TaskActivity from "./modules/task/activity/activity.model.js";
 const startServer = async () => {
   try {
     await connectDB();
@@ -19,6 +21,9 @@ const startServer = async () => {
       Invitation.init(),
       Task.init(),
       Project.init(),
+      TaskComment.init(),
+      TaskComment.init(),
+      TaskActivity.init(),
     ]);
     const server = app.listen(env.port, () => {
       console.log(`WorkForge server running on port ${env.port}`);

@@ -25,7 +25,8 @@ import {
 import {
   WORKSPACE_ROLES,
 } from "../../constants/roles.js";
-
+import commentRoutes from "./comment/comment.routes.js";
+import activityRoutes from "./activity/activity.routes.js";
 const router = express.Router({
   mergeParams: true,
 });
@@ -70,7 +71,9 @@ router.patch(
   manageTasks,
   archive
 );
-
+// Comment routes
+router.use("/:taskId/comments", commentRoutes);
+router.use("/:taskId/activity", activityRoutes);
 // Restore task
 router.patch(
   "/:taskId/restore",

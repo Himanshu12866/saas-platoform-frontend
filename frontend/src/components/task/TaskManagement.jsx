@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-
+import TaskDetailsModal from "./TaskDetailsModal";
 import {
     Plus,
     Pencil,
@@ -50,9 +50,9 @@ export default function TaskManagement({
     projectArchived,
 }) {
     const user = useAuthStore((state) => state.user);
-
     const userId = user?.id || user?._id;
 
+    const [selectedTaskId, setSelectedTaskId] = useState(null);
     const [filters, setFilters] = useState(initialFilters);
     const [revision, setRevision] = useState(0);
     const [snapshot, setSnapshot] = useState(null);
@@ -346,8 +346,8 @@ export default function TaskManagement({
                             })
                         }
                         className={`pb-3 text-sm cursor-pointer ${filters.archived === item.value
-                                ? "text-indigo-400 border-b-2 border-indigo-500"
-                                : "text-slate-400"
+                            ? "text-indigo-400 border-b-2 border-indigo-500"
+                            : "text-slate-400"
                             }`}
                     >
                         {item.label}
@@ -535,11 +535,16 @@ export default function TaskManagement({
                                                 {task.taskKey}
                                             </p>
 
-                                            <p className="font-medium text-sm
-                        mt-1 break-words">
-
+                                            <button
+                                                type="button"
+                                                disabled={busy}
+                                                onClick={() => setSelectedTaskId(task._id)}
+                                                className="text-left font-medium text-white
+    hover:text-indigo-400 hover:underline
+    disabled:opacity-50"
+                                            >
                                                 {task.title}
-                                            </p>
+                                            </button>
 
                                             {task.description && (
                                                 <details className="mt-2 text-xs
@@ -764,6 +769,18 @@ export default function TaskManagement({
                     task={modal.task}
                     onClose={() => setModal(null)}
                     onSuccess={refresh}
+                />
+            )}
+
+            {selectedTaskId && (
+                <TaskDetailsModal
+                    key={selectedTaskId}
+                    workspaceId={workspaceId}
+                    projectId={projectId}
+                    taskId={selectedTaskId}
+                    currentRole={currentRole}
+                    projectArchived={projectArchived}
+                    onClose={() => setSelectedTaskId(null)}
                 />
             )}
         </section>
