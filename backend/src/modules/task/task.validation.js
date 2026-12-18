@@ -92,3 +92,16 @@ export const listTasksSchema = z
       .int().min(1).max(50).default(20),
   })
   .strict();
+
+export const moveTaskSchema = z
+  .object({
+    status: z.enum(TASK_STATUS_VALUES),
+
+    beforeTaskId: objectIdSchema.nullable(),
+
+    expectedRevision: z
+      .number()
+      .int()
+      .nonnegative(),
+  })
+  .strict();

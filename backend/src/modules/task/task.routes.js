@@ -9,6 +9,8 @@ import {
   archive,
   restore,
   summary,
+  getBoard,
+  move,
 } from "./task.controller.js";
 
 import {
@@ -45,7 +47,7 @@ router.get("/", getAll);
 
 // Get summary
 router.get("/summary", summary);
-
+router.get("/board", getBoard);
 // Get single task
 router.get("/:taskId", getOne);
 
@@ -75,5 +77,5 @@ router.patch(
   manageTasks,
   restore
 );
-
+router.patch("/:taskId/move", move);
 export default router;

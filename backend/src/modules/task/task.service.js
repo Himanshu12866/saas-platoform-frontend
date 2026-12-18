@@ -89,8 +89,8 @@ const withTaskMutation = async ({
     projectId,
     allocateNumber = false,
     operation,
-}) => {
-    return mongoose.connection.transaction(
+}) =>
+    mongoose.connection.transaction(
         async (session) => {
             const increments = {
                 taskRevision: 1,
@@ -128,9 +128,12 @@ const withTaskMutation = async ({
             }
 
             return operation(project, session);
+        },
+        {
+            readConcern: { level: "snapshot" },
+            writeConcern: { w: "majority" },
         }
     );
-};
 
 // Create task
 export const createTask = async ({
@@ -320,8 +323,8 @@ export const updateTaskStatus = async ({
     userId,
     requesterRole,
     status,
-}) => {
-    return withTaskMutation({
+}) =>
+    withTaskMutation({
         workspaceId,
         projectId,
 
@@ -340,15 +343,31 @@ export const updateTaskStatus = async ({
                 WORKSPACE_ROLES.ADMIN,
             ].includes(requesterRole);
 
-            // Ordinary members can update only assigned tasks
             if (!canManage) {
                 filter.assigneeId = userId;
+            }
+
+            const existingTask = await Task.findOne(filter)
+                .session(session);
+
+            if (!existingTask) {
+                throw new ApiError(
+                    404,
+                    "Task not found or status update not permitted"
+                );
+            }
+
+            if (existingTask.status === status) {
+                return existingTask;
             }
 
             const task = await Task.findOneAndUpdate(
                 filter,
                 {
-                    $set: { status },
+                    $set: {
+                        status,
+                        boardPosition: null,
+                    },
                 },
                 {
                     new: true,
@@ -357,17 +376,9 @@ export const updateTaskStatus = async ({
                 }
             );
 
-            if (!task) {
-                throw new ApiError(
-                    404,
-                    "Task not found or status update not permitted"
-                );
-            }
-
             return task;
         },
     });
-};
 
 // Archive or restore task
 export const setTaskArchived = async ({
@@ -395,10 +406,9 @@ export const setTaskArchived = async ({
                 },
                 {
                     $set: {
-                        archivedAt: archived
-                            ? new Date()
-                            : null,
-                    },
+                        archivedAt: archived ? new Date() : null,
+                        boardPosition: null,
+                    }
                 },
                 {
                     new: true,
@@ -475,4 +485,227 @@ export const getTaskSummary = async (
         progress,
         byStatus,
     };
+};
+
+const MAX_BOARD_TASKS = 500;
+
+const buildBoardSnapshot = async (project, session) => {
+    const tasks = await Task.find({
+        workspaceId: project.workspaceId,
+        projectId: project._id,
+        archivedAt: null,
+    })
+        .select("-__v")
+        .sort({
+            status: 1,
+            boardPosition: 1,
+            number: -1,
+        })
+        .limit(MAX_BOARD_TASKS + 1)
+        .session(session)
+        .lean();
+
+    if (tasks.length > MAX_BOARD_TASKS) {
+        throw new ApiError(
+            409,
+            "Board task limit exceeded. Please use the task list."
+        );
+    }
+
+    return {
+        revision: project.taskRevision ?? 0,
+        projectArchived: Boolean(project.archivedAt),
+        tasks,
+    };
+};
+
+export const getTaskBoard = async (
+    workspaceId,
+    projectId
+) => {
+    return mongoose.connection.transaction(
+        async (session) => {
+            const project = await getProject(
+                workspaceId,
+                projectId,
+                session
+            );
+
+            return buildBoardSnapshot(project, session);
+        },
+        {
+            readConcern: {
+                level: "snapshot",
+            },
+            writeConcern: {
+                w: "majority",
+            },
+        }
+    );
+};
+
+
+export const moveTask = async ({
+    workspaceId,
+    projectId,
+    taskId,
+    userId,
+    requesterRole,
+    data,
+}) => {
+    // Validate task ID using our existing helper
+    taskFilter(workspaceId, projectId, taskId);
+
+    const {
+        status,
+        beforeTaskId,
+        expectedRevision,
+    } = data;
+
+    const movingId = String(taskId).toLowerCase();
+
+    return withTaskMutation({
+        workspaceId,
+        projectId,
+
+        operation: async (project, session) => {
+            // withTaskMutation already increments the revision
+            const previousRevision = project.taskRevision - 1;
+
+            if (previousRevision !== expectedRevision) {
+                throw new ApiError(
+                    409,
+                    "Board has changed. Refresh and try again."
+                );
+            }
+
+            // Get the current board
+            const board = await buildBoardSnapshot(
+                project,
+                session
+            );
+
+            const movingTask = board.tasks.find(
+                (task) => String(task._id) === movingId
+            );
+
+            if (!movingTask) {
+                throw new ApiError(404, "Task not found");
+            }
+
+            // Authorization
+            const canManage = [
+                WORKSPACE_ROLES.OWNER,
+                WORKSPACE_ROLES.ADMIN,
+            ].includes(requesterRole);
+
+            const canMoveOwnTask =
+                requesterRole === WORKSPACE_ROLES.MEMBER &&
+                movingTask.assigneeId &&
+                String(movingTask.assigneeId) === String(userId);
+
+            if (!canManage && !canMoveOwnTask) {
+                throw new ApiError(
+                    404,
+                    "Task not found or move not permitted"
+                );
+            }
+
+            // Prevent a task from being inserted before itself
+            if (
+                beforeTaskId &&
+                beforeTaskId.toLowerCase() === movingId
+            ) {
+                throw new ApiError(
+                    400,
+                    "Task cannot be moved before itself"
+                );
+            }
+
+            // Get destination tasks, excluding the moving task
+            const destinationTasks = board.tasks.filter(
+                (task) =>
+                    task.status === status &&
+                    String(task._id) !== movingId
+            );
+
+            // Default position: bottom of the column
+            let insertIndex = destinationTasks.length;
+
+            if (beforeTaskId) {
+                insertIndex = destinationTasks.findIndex(
+                    (task) =>
+                        String(task._id) ===
+                        beforeTaskId.toLowerCase()
+                );
+
+                if (insertIndex === -1) {
+                    throw new ApiError(
+                        400,
+                        "Invalid destination task"
+                    );
+                }
+            }
+
+            // Insert into the destination column
+            destinationTasks.splice(
+                insertIndex,
+                0,
+                movingTask
+            );
+
+            // Recalculate positions
+            const operations = [];
+
+            destinationTasks.forEach((task, index) => {
+                const position = index + 1;
+
+                const isMovingTask =
+                    String(task._id) === movingId;
+
+                if (
+                    !isMovingTask &&
+                    task.boardPosition === position
+                ) {
+                    return;
+                }
+
+                const filter = {
+                    _id: task._id,
+                    workspaceId,
+                    projectId,
+                    archivedAt: null,
+                };
+
+                const changes = {
+                    boardPosition: position,
+                };
+
+                if (isMovingTask) {
+                    changes.status = status;
+                }
+
+                operations.push({
+                    updateOne: {
+                        filter,
+                        update: {
+                            $set: changes,
+                        },
+                        timestamps: isMovingTask,
+                    },
+                });
+            });
+
+            // Execute updates in one database operation
+            if (operations.length > 0) {
+                await Task.bulkWrite(operations, {
+                    session,
+                    ordered: true,
+                });
+            }
+
+            // Return the updated board
+            return buildBoardSnapshot(project, session);
+        },
+    });
 };

@@ -16,7 +16,12 @@ import {
   setTaskArchived,
   getTaskSummary,
 } from "./task.service.js";
+import { moveTaskSchema } from "./task.validation.js";
 
+import {
+  getTaskBoard,
+  moveTask,
+} from "./task.service.js";
 // Create task
 export const create = asyncHandler(async (req, res) => {
   const data = createTaskSchema.parse(req.body);
@@ -152,3 +157,39 @@ export const summary = asyncHandler(async (req, res) => {
     data,
   });
 });
+// GET board controller
+export const getBoard = asyncHandler(
+  async (req, res) => {
+    const data = await getTaskBoard(
+      req.workspace.id,
+      req.params.projectId
+    );
+
+    res.status(200).json({
+      success: true,
+      data,
+    });
+  }
+);
+
+// PATCH move controller
+
+export const move = asyncHandler(
+  async (req, res) => {
+    const data = moveTaskSchema.parse(req.body);
+    const board = await moveTask({
+      workspaceId: req.workspace.id,
+      projectId: req.params.projectId,
+      taskId: req.params.taskId,
+      userId: req.user.id,
+      requesterRole: req.workspace.role,
+      data,
+    });
+
+    res.status(200).json({
+      success: true,
+      message: "Task moved successfully",
+      data: board,
+    });
+  }
+);

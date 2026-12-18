@@ -80,6 +80,11 @@ const taskSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    boardPosition: {
+      type: Number,
+      default: null,
+      min: 1,
+    },
 
     archivedAt: {
       type: Date,
@@ -117,6 +122,7 @@ taskSchema.index({
   projectId: 1,
   archivedAt: 1,
   status: 1,
+  boardPosition: 1,
   number: -1,
 });
 
