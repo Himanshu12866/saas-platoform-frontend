@@ -18,7 +18,9 @@ import {
 
 import { activityService } from "@/services/activity.service";
 import { useAuthStore } from "@/store/authStore";
-
+import {
+  useDeferredProjectRefresh,
+} from "@/hooks/useProjectRealtime";
 import {
   getStatusLabel,
   TASK_STATUS_STYLES,
@@ -124,11 +126,10 @@ const getActivityMessage = (activity) => {
       return "changed the task status";
 
     case "TASK_REORDERED":
-      return `reordered this task in ${
-        details.toStatus
-          ? getStatusLabel(details.toStatus)
-          : "the Kanban board"
-      }`;
+      return `reordered this task in ${details.toStatus
+        ? getStatusLabel(details.toStatus)
+        : "the Kanban board"
+        }`;
 
     case "TASK_ARCHIVED":
       return "archived this task";
@@ -232,6 +233,11 @@ export default function TaskActivity({
     setPage(1);
     setRevision((value) => value + 1);
   };
+  useDeferredProjectRefresh({
+    workspaceId,
+    projectId,
+    onRefresh: refresh,
+  });
 
   return (
     <section className="mt-6">
@@ -353,10 +359,9 @@ export default function TaskActivity({
                     {details.fromStatus && (
                       <span
                         className={`rounded-md px-2.5 py-1 text-xs
-                          ${
-                            TASK_STATUS_STYLES[
-                              details.fromStatus
-                            ] || "bg-slate-800 text-slate-300"
+                          ${TASK_STATUS_STYLES[
+                          details.fromStatus
+                          ] || "bg-slate-800 text-slate-300"
                           }`}
                       >
                         {getStatusLabel(
@@ -376,10 +381,9 @@ export default function TaskActivity({
                     {details.toStatus && (
                       <span
                         className={`rounded-md px-2.5 py-1 text-xs
-                          ${
-                            TASK_STATUS_STYLES[
-                              details.toStatus
-                            ] || "bg-slate-800 text-slate-300"
+                          ${TASK_STATUS_STYLES[
+                          details.toStatus
+                          ] || "bg-slate-800 text-slate-300"
                           }`}
                       >
                         {getStatusLabel(

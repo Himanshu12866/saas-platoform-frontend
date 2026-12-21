@@ -33,7 +33,9 @@ import { formatProjectDate } from "@/constants/project";
 
 import TaskFormModal from "./TaskFormModal";
 import TaskSummary from "./TaskSummary";
-
+import {
+    useDeferredProjectRefresh,
+} from "@/hooks/useProjectRealtime";
 const initialFilters = {
     status: "",
     priority: "",
@@ -166,6 +168,17 @@ export default function TaskManagement({
 
         setRevision((previous) => previous + 1);
     };
+    useDeferredProjectRefresh({
+        workspaceId,
+        projectId,
+
+        blocked:
+            busy ||
+            Boolean(modal) ||
+            Boolean(selectedTaskId),
+
+        onRefresh: refresh,
+    });
 
     const updateFilters = (changes) => {
         setFilters((previous) => ({

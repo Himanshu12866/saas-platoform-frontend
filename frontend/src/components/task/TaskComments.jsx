@@ -12,7 +12,9 @@ import toast from "react-hot-toast";
 
 import { commentService } from "@/services/comment.service";
 import { useAuthStore } from "@/store/authStore";
-
+import {
+  useDeferredProjectRefresh,
+} from "@/hooks/useProjectRealtime";
 export default function TaskComments({
   workspaceId,
   projectId,
@@ -118,6 +120,16 @@ export default function TaskComments({
 
     setRevision((value) => value + 1);
   };
+  useDeferredProjectRefresh({
+    workspaceId,
+    projectId,
+
+    blocked:
+      busy ||
+      Boolean(editingId),
+
+    onRefresh: () => refresh(true),
+  });
 
   const cancelEditing = () => {
     setEditingId(null);
@@ -157,8 +169,8 @@ export default function TaskComments({
     } catch (error) {
       toast.error(
         error.response?.data?.errors?.[0]?.message ||
-          error.response?.data?.message ||
-          "Something went wrong"
+        error.response?.data?.message ||
+        "Something went wrong"
       );
 
       // Reconcile with server state after a failed request
@@ -418,8 +430,8 @@ export default function TaskComments({
                 </p>
 
                 {editingId === comment._id &&
-                canWrite &&
-                isAuthor(comment) ? (
+                  canWrite &&
+                  isAuthor(comment) ? (
                   <form
                     onSubmit={(event) =>
                       handleUpdate(event, comment)
@@ -493,21 +505,21 @@ export default function TaskComments({
 
                         {(isAuthor(comment) ||
                           canModerate) && (
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() =>
-                              handleDelete(comment)
-                            }
-                            className="flex items-center gap-1
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() =>
+                                handleDelete(comment)
+                              }
+                              className="flex items-center gap-1
                               text-xs text-slate-400
                               hover:text-red-400
                               disabled:opacity-50"
-                          >
-                            <Trash2 size={13} />
-                            Delete
-                          </button>
-                        )}
+                            >
+                              <Trash2 size={13} />
+                              Delete
+                            </button>
+                          )}
                       </div>
                     )}
                   </>

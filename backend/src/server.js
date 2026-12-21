@@ -10,6 +10,8 @@ import Project from "./modules/project/project.model.js";
 import Task from "./modules/task/task.model.js";
 import TaskComment from "./modules/task/comment/comment.model.js";
 import TaskActivity from "./modules/task/activity/activity.model.js";
+import { createServer } from "node:http";
+import { initializeSocket } from "./realtime/socket.js";
 const startServer = async () => {
   try {
     await connectDB();
@@ -25,10 +27,13 @@ const startServer = async () => {
       TaskComment.init(),
       TaskActivity.init(),
     ]);
-    const server = app.listen(env.port, () => {
-      console.log(`WorkForge server running on port ${env.port}`);
-      console.log(`Server URL: http://localhost:${env.port}`);
-    });
+   const server = createServer(app);
+
+initializeSocket(server);
+
+server.listen(env.port, () => {
+  console.log(`Server running on port ${env.port}`);
+});
     server.on("error", (error) => {
       console.error("HTTP server error:", error.message);
       process.exit(1);

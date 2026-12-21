@@ -35,7 +35,9 @@ import {
     getBoardSummary,
     getOptimisticBoard,
 } from "./kanban.utils";
-
+import {
+    useDeferredProjectRefresh,
+} from "@/hooks/useProjectRealtime";
 const detectCollision = (args) => {
     return args.pointerCoordinates
         ? pointerWithin(args)
@@ -168,6 +170,17 @@ export default function KanbanBoard({
 
         setRefreshVersion((previous) => previous + 1);
     };
+    useDeferredProjectRefresh({
+        workspaceId,
+        projectId,
+
+        blocked:
+            saving ||
+            Boolean(activeId) ||
+            Boolean(selectedTaskId),
+
+        onRefresh: refreshBoard,
+    });
 
     const handleTaskOpen = (taskId) => {
         if (pendingRef.current || activeId) return;

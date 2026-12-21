@@ -20,6 +20,10 @@ import {
     recordTaskActivity,
     TASK_ACTIVITY,
 } from "./activity/activity.writer.js";
+import {
+    publishProjectChanged,
+} from "../../realtime/socket.js";
+
 // Validate project ID and scope it to a workspace
 const projectFilter = (workspaceId, projectId) => {
     if (!mongoose.isObjectIdOrHexString(projectId)) {
@@ -88,55 +92,65 @@ const validateAssignee = async (
 
 // Transaction helper for all task mutations
 export const withTaskMutation = async ({
-    workspaceId,
-    projectId,
-    allocateNumber = false,
-    operation,
-}) =>
-    mongoose.connection.transaction(
-        async (session) => {
-            const increments = {
-                taskRevision: 1,
-            };
+  workspaceId,
+  projectId,
+  allocateNumber = false,
+  operation,
+}) => {
+  const result = await mongoose.connection.transaction(
+    async (session) => {
+      const increments = {
+        taskRevision: 1,
+      };
 
-            if (allocateNumber) {
-                increments.taskCounter = 1;
-            }
+      if (allocateNumber) {
+        increments.taskCounter = 1;
+      }
 
-            const project = await Project.findOneAndUpdate(
-                {
-                    ...projectFilter(workspaceId, projectId),
-                    archivedAt: null,
-                },
-                {
-                    $inc: increments,
-                },
-                {
-                    new: true,
-                    session,
-                }
-            );
-
-            if (!project) {
-                await getProject(
-                    workspaceId,
-                    projectId,
-                    session
-                );
-
-                throw new ApiError(
-                    409,
-                    "Restore the archived project before modifying tasks"
-                );
-            }
-
-            return operation(project, session);
+      const project = await Project.findOneAndUpdate(
+        {
+          ...projectFilter(workspaceId, projectId),
+          archivedAt: null,
         },
         {
-            readConcern: { level: "snapshot" },
-            writeConcern: { w: "majority" },
+          $inc: increments,
+        },
+        {
+          new: true,
+          session,
         }
-    );
+      );
+
+      if (!project) {
+        await getProject(
+          workspaceId,
+          projectId,
+          session
+        );
+
+        throw new ApiError(
+          409,
+          "Restore the archived project before modifying tasks"
+        );
+      }
+
+      return operation(project, session);
+    },
+    {
+      readConcern: {
+        level: "snapshot",
+      },
+      writeConcern: {
+        w: "majority",
+      },
+    }
+  );
+
+  // Fire only after the transaction successfully commits.
+  void publishProjectChanged(workspaceId, projectId);
+
+  return result;
+};
 
 // Create task
 export const createTask = async ({
