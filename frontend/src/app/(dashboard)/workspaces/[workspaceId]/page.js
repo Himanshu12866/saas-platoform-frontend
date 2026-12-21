@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 
 import { useWorkspace } from "@/hooks/useWorkspace";
-
+import WorkspaceAnalytics from "@/components/workspace/WorkspaceAnalytics";
 export default function WorkspaceOverview() {
   const { workspaceId } = useParams();
 
@@ -132,6 +132,10 @@ export default function WorkspaceOverview() {
           View team members
         </Link>
       </div>
+      <WorkspaceAnalytics
+        key={workspace._id}
+        workspaceId={workspace._id}
+      />
     </div>
   );
 }

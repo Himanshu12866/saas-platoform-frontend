@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from "react";
-import { useParams } from "next/navigation";
-import { Settings, LoaderCircle, ShieldAlert } from "lucide-react";
+import { useRef, useState } from "react";
+import { useParams, useRouter } from "next/navigation";
+import { Settings, LoaderCircle, ShieldAlert, Trash2 } from "lucide-react";
 import toast from "react-hot-toast";
 
 import { useWorkspace } from "@/hooks/useWorkspace";
 import { useWorkspaceStore } from "@/store/workspaceStore";
+import { workspaceService } from "@/services/workspace.service";
 
 function SettingsForm({ workspace }) {
   const updateWorkspace = useWorkspaceStore(
@@ -20,6 +21,13 @@ function SettingsForm({ workspace }) {
   );
 
   const [loading, setLoading] = useState(false);
+  const [showDelete, setShowDelete] = useState(false);
+  const [confirmation, setConfirmation] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  const deletionPending = useRef(false);
+  const canDelete = workspace.role === "OWNER";
+  const confirmed = confirmation === workspace.name;
+  const router = useRouter();
 
   const canEdit = ["OWNER", "ADMIN"].includes(
     workspace.role
@@ -28,7 +36,7 @@ function SettingsForm({ workspace }) {
   const handleSubmit = async (event) => {
     event.preventDefault();
 
-    if (!canEdit || loading) return;
+    if (!canEdit || loading || deletionPending.current) return;
 
     if (name.trim().length < 2) {
       toast.error("Enter a valid workspace name");
@@ -58,6 +66,35 @@ function SettingsForm({ workspace }) {
       );
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleDeleteWorkspace = async () => {
+    if (!canDelete || !confirmed || loading || deletionPending.current) return;
+
+    deletionPending.current = true;
+    setDeleting(true);
+    let deleted = false;
+
+    try {
+      await workspaceService.deletePermanently(workspace._id, confirmation);
+      deleted = true;
+      toast.success("Workspace permanently deleted");
+    } catch (error) {
+      toast.error(
+        error.response?.data?.message || "Unable to delete workspace"
+      );
+    } finally {
+      deletionPending.current = false;
+      setDeleting(false);
+    }
+
+    if (deleted) {
+      useWorkspaceStore
+        .getState()
+        .removeWorkspaceFromCache(workspace._id);
+
+      router.replace("/dashboard");
     }
   };
 
@@ -111,7 +148,7 @@ function SettingsForm({ workspace }) {
             id="settings-name"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            disabled={!canEdit || loading}
+            disabled={!canEdit || loading || deleting}
             minLength={2}
             maxLength={80}
             className={inputClass}
@@ -131,7 +168,7 @@ function SettingsForm({ workspace }) {
             id="settings-description"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            disabled={!canEdit || loading}
+            disabled={!canEdit || loading || deleting}
             maxLength={500}
             rows={5}
             className={`${inputClass} resize-none`}
@@ -148,7 +185,7 @@ function SettingsForm({ workspace }) {
           {canEdit && (
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || deleting}
               className="flex items-center gap-2
                 bg-indigo-600 hover:bg-indigo-500
                 rounded-lg px-5 py-3 cursor-pointer
@@ -166,6 +203,73 @@ function SettingsForm({ workspace }) {
           )}
         </div>
       </form>
+
+      {canDelete && (
+        <section className="mt-8 rounded-xl border border-red-500/30 bg-slate-900 p-6 sm:p-8">
+          <h2 className="flex items-center gap-2 text-xl font-semibold text-red-400">
+            <ShieldAlert size={22} />
+            Danger Zone
+          </h2>
+          <p className="mt-3 text-sm text-slate-400">
+            Deleting this workspace permanently removes all its projects, tasks,
+            comments, activity logs, invitations and memberships. Personal user
+            accounts are not deleted.
+          </p>
+
+          {showDelete ? (
+            <div className="mt-5 rounded-lg border border-red-500/20 bg-red-500/5 p-4">
+              <p className="text-sm font-medium text-red-300">
+                This action cannot be undone.
+              </p>
+              <label className="mt-4 block text-sm text-slate-300" htmlFor="delete-workspace-confirmation">
+                Type the exact workspace name: <strong className="text-white">{workspace.name}</strong>
+              </label>
+              <input
+                id="delete-workspace-confirmation"
+                type="text"
+                value={confirmation}
+                onChange={(event) => setConfirmation(event.target.value)}
+                disabled={deleting}
+                autoComplete="off"
+                spellCheck={false}
+                className="mt-2 w-full rounded-lg border border-red-500/40 bg-slate-950 px-4 py-3 text-sm outline-none focus:border-red-400 disabled:opacity-50"
+              />
+              <div className="mt-4 flex flex-wrap gap-3">
+                <button
+                  type="button"
+                  onClick={handleDeleteWorkspace}
+                  disabled={!confirmed || loading || deleting}
+                  className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-500 disabled:opacity-50"
+                >
+                  {deleting && <LoaderCircle size={16} className="animate-spin" />}
+                  {deleting ? "Deleting..." : "Permanently delete workspace"}
+                </button>
+                <button
+                  type="button"
+                  disabled={deleting}
+                  onClick={() => {
+                    setShowDelete(false);
+                    setConfirmation("");
+                  }}
+                  className="rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-300 hover:bg-slate-800 disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setShowDelete(true)}
+              disabled={loading || deleting}
+              className="mt-5 inline-flex items-center gap-2 rounded-lg border border-red-500/30 px-4 py-2 text-sm font-medium text-red-400 hover:bg-red-500/10 disabled:opacity-50"
+            >
+              <Trash2 size={16} />
+              Delete workspace
+            </button>
+          )}
+        </section>
+      )}
     </div>
   );
 }

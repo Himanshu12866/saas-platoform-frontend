@@ -68,6 +68,11 @@ export default function Sidebar() {
             href: `/workspaces/${workspaceId}/projects`,
             icon: FolderKanban,
           },
+          {
+            label: "Account settings",
+            href: `/account`,
+            icon: Settings,
+          },
         ]
       : []),
   ];

@@ -6,6 +6,7 @@ import {
     getById,
     update,
     getMembers,
+    remove,
 } from "./workspace.controller.js";
 
 import { protect } from
@@ -19,9 +20,12 @@ import {
 import { WORKSPACE_ROLES } from
     "../../constants/roles.js";
 import {
-  changeMemberRole,
-  deleteMember,
+    changeMemberRole,
+    deleteMember,
 } from "./workspace.controller.js";
+import {
+    getAnalytics,
+} from "./analytics/analytics.controller.js";
 const router = express.Router();
 
 // All workspace routes require authentication
@@ -58,27 +62,40 @@ router.get(
     getMembers
 );
 router.patch(
-  "/:workspaceId/members/:memberId/role",
+    "/:workspaceId/members/:memberId/role",
 
-  requireWorkspaceMember,
+    requireWorkspaceMember,
 
-  requireWorkspaceRole(
-    WORKSPACE_ROLES.OWNER
-  ),
+    requireWorkspaceRole(
+        WORKSPACE_ROLES.OWNER
+    ),
 
-  changeMemberRole
+    changeMemberRole
 );
 
 router.delete(
-  "/:workspaceId/members/:memberId",
+    "/:workspaceId/members/:memberId",
 
-  requireWorkspaceMember,
+    requireWorkspaceMember,
 
-  requireWorkspaceRole(
-    WORKSPACE_ROLES.OWNER,
-    WORKSPACE_ROLES.ADMIN
-  ),
+    requireWorkspaceRole(
+        WORKSPACE_ROLES.OWNER,
+        WORKSPACE_ROLES.ADMIN
+    ),
 
-  deleteMember
+    deleteMember
 );
+router.get(
+    "/:workspaceId/analytics",
+    requireWorkspaceMember,
+    getAnalytics
+);
+// Permanently delete a workspace (owner only)
+router.delete(
+    "/:workspaceId",
+    requireWorkspaceMember,
+    requireWorkspaceRole(WORKSPACE_ROLES.OWNER),
+    remove
+);
+
 export default router;

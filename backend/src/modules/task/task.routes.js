@@ -8,6 +8,7 @@ import {
   changeStatus,
   archive,
   restore,
+  remove,
   summary,
   getBoard,
   move,
@@ -71,6 +72,13 @@ router.patch(
   manageTasks,
   archive
 );
+// Permanently delete only an archived task (owner only)
+router.delete(
+  "/:taskId",
+  requireWorkspaceRole(WORKSPACE_ROLES.OWNER),
+  remove
+);
+
 // Comment routes
 router.use("/:taskId/comments", commentRoutes);
 router.use("/:taskId/activity", activityRoutes);

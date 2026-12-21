@@ -1,7 +1,13 @@
 import mongoose from "mongoose";
 
 import Project from "./project.model.js";
+import { lockWorkspaceForWrite } from "../workspace/workspace.writeGuard.js";
+import Task from "../task/task.model.js";
+import TaskComment from "../task/comment/comment.model.js";
+import TaskActivity from "../task/activity/activity.model.js";
+import { WORKSPACE_ROLES } from "../../constants/roles.js";
 import ApiError from "../../utils/ApiError.js";
+import { publishProjectChanged } from "../../realtime/socket.js";
 
 // Validate ID and enforce tenant isolation
 const projectFilter = (workspaceId, projectId) => {
@@ -22,12 +28,24 @@ export const createProject = async ({
   data,
 }) => {
   try {
-    const project = await Project.create({
-      ...data,
-      workspaceId,
-      createdBy: userId,
-    });
+    const project = await mongoose.connection.transaction(
+      async (session) => {
+        await lockWorkspaceForWrite(workspaceId, session);
 
+        const [createdProject] = await Project.create(
+          [{
+            ...data,
+            workspaceId,
+            createdBy: userId,
+          }],
+          { session }
+        );
+
+        return createdProject;
+      }
+    );
+
+    await publishProjectChanged(workspaceId, project._id);
     return project;
   } catch (error) {
     if (error.code === 11000) {
@@ -57,6 +75,28 @@ export const getProjects = async (
 
   if (status) {
     filter.status = status;
+  }
+
+  if (search) {
+    const escapedSearch = search.replace(
+      /[.*+?^${}()|[\]\\]/g,
+      "\\$&"
+    );
+
+    filter.$or = [
+      {
+        name: {
+          $regex: escapedSearch,
+          $options: "i",
+        },
+      },
+      {
+        key: {
+          $regex: escapedSearch,
+          $options: "i",
+        },
+      },
+    ];
   }
 
   const skip = (page - 1) * limit;
@@ -130,6 +170,7 @@ export const updateProject = async (
     );
   }
 
+  await publishProjectChanged(workspaceId, project._id);
   return project;
 };
 
@@ -160,6 +201,7 @@ export const archiveProject = async (
     );
   }
 
+  await publishProjectChanged(workspaceId, project._id);
   return project;
 };
 
@@ -189,26 +231,72 @@ export const restoreProject = async (
       "Archived project not found"
     );
   }
-if (search) {
-  const escapedSearch = search.replace(
-    /[.*+?^${}()|[\]\\]/g,
-    "\\$&"
+  await publishProjectChanged(workspaceId, project._id);
+  return project;
+};
+
+
+// Permanently delete an archived project and all its owned task records.
+export const deleteProjectPermanently = async ({
+  workspaceId,
+  projectId,
+  requesterRole,
+}) => {
+  if (requesterRole !== WORKSPACE_ROLES.OWNER) {
+    throw new ApiError(403, "Only the workspace owner can permanently delete projects");
+  }
+
+  const scope = projectFilter(workspaceId, projectId);
+
+  const result = await mongoose.connection.transaction(
+    async (session) => {
+      // The archive condition is part of the delete operation, so a
+      // concurrently restored project cannot silently be deleted.
+      const project = await Project.findOneAndDelete(
+        {
+          ...scope,
+          archivedAt: { $ne: null },
+        },
+        { session }
+      );
+
+      if (!project) {
+        const existing = await Project.exists(scope).session(session);
+
+        if (existing) {
+          throw new ApiError(409, "Archive the project before permanently deleting it");
+        }
+
+        throw new ApiError(404, "Project not found");
+      }
+
+      const childScope = {
+        workspaceId,
+        projectId: project._id,
+      };
+
+      // All task mutations already acquire the project document inside
+      // their transaction and reject archived projects. Archive-first
+      // deletion uses that same project document as the serialization point.
+      const comments = await TaskComment.deleteMany(childScope, { session });
+      const activities = await TaskActivity.deleteMany(childScope, { session });
+      const tasks = await Task.deleteMany(childScope, { session });
+
+      return {
+        id: String(project._id),
+        deletedTasks: tasks.deletedCount,
+        deletedComments: comments.deletedCount,
+        deletedActivities: activities.deletedCount,
+      };
+    },
+    {
+      readConcern: { level: "snapshot" },
+      writeConcern: { w: "majority" },
+    }
   );
 
-  filter.$or = [
-    {
-      name: {
-        $regex: escapedSearch,
-        $options: "i",
-      },
-    },
-    {
-      key: {
-        $regex: escapedSearch,
-        $options: "i",
-      },
-    },
-  ];
-}
-  return project;
+  // Notify project and workspace subscribers only after commit.
+  await publishProjectChanged(workspaceId, projectId);
+
+  return result;
 };

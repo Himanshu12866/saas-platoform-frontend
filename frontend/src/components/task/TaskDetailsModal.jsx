@@ -6,8 +6,12 @@ import {
     CalendarDays,
     UserRound,
     Loader2,
+    Archive,
+    RotateCcw,
+    Trash2,
 } from "lucide-react";
 
+import toast from "react-hot-toast";
 import { taskService } from "@/services/task.service";
 import { workspaceService } from "@/services/workspace.service";
 
@@ -19,6 +23,7 @@ import {
 
 import { formatProjectDate } from "@/constants/project";
 import { useAuthStore } from "@/store/authStore";
+import { useRealtimeStore } from "@/store/realtimeStore";
 import TaskComments from "./TaskComments";
 import TaskActivity from "./TaskActivity";
 export default function TaskDetailsModal({
@@ -30,13 +35,19 @@ export default function TaskDetailsModal({
     onClose,
 }) {
     const dialogRef = useRef(null);
+    const archivePendingRef = useRef(false);
+    const mountedRef = useRef(false);
 
     const user = useAuthStore((state) => state.user);
     const userId = user?.id || user?._id;
     const [activeTab, setActiveTab] = useState("discussion");
     const [snapshot, setSnapshot] = useState(null);
     const [revision, setRevision] = useState(0);
-    const [busy, setBusy] = useState(false);
+    const [commentsBusy, setCommentsBusy] = useState(false);
+    const [archivePending, setArchivePending] = useState(false);
+    const [confirmAction, setConfirmAction] = useState(null);
+    const [deletePhrase, setDeletePhrase] = useState("");
+    const busy = commentsBusy || archivePending;
 
     const requestKey = JSON.stringify([
         workspaceId,
@@ -48,6 +59,7 @@ export default function TaskDetailsModal({
 
     // Open native dialog
     useEffect(() => {
+        mountedRef.current = true;
         const dialog = dialogRef.current;
 
         if (dialog && !dialog.open) {
@@ -55,6 +67,7 @@ export default function TaskDetailsModal({
         }
 
         return () => {
+            mountedRef.current = false;
             dialog?.close();
         };
     }, []);
@@ -122,13 +135,94 @@ export default function TaskDetailsModal({
     const readOnly =
         projectArchived || Boolean(task?.archivedAt);
 
+    const isArchived = Boolean(task?.archivedAt);
+
+    // The backend routes also enforce OWNER / ADMIN permissions.
+    const canManageArchive = Boolean(
+        task && userId &&
+        !projectArchived &&
+        ["OWNER", "ADMIN"].includes(currentRole)
+    );
+
+    const canDeletePermanently =
+        canManageArchive && isArchived && currentRole === "OWNER";
+
+    const archiveAction = isArchived ? "restore" : "archive";
+    const selectedAction = confirmAction?.requestKey === requestKey
+        ? confirmAction.action
+        : null;
+    const confirmationOpen =
+        selectedAction === archiveAction ||
+        (selectedAction === "delete" && canDeletePermanently);
+    const action = confirmationOpen ? selectedAction : archiveAction;
+    const deleting = action === "delete";
+    const deleteConfirmed = deletePhrase.trim() === "DELETE";
+
+    const beginConfirmation = (nextAction) => {
+        setDeletePhrase("");
+        setConfirmAction({ requestKey, action: nextAction });
+    };
+
+    const handleArchiveChange = async () => {
+        if (!canManageArchive || busy || archivePendingRef.current ||
+            !confirmationOpen ||
+            (deleting && (!canDeletePermanently || !deleteConfirmed))) {
+            return;
+        }
+
+        archivePendingRef.current = true;
+        setArchivePending(true);
+        let succeeded = false;
+
+        try {
+            if (deleting) {
+                await taskService.deletePermanently(workspaceId, projectId, taskId);
+                toast.success("Task permanently deleted");
+            } else if (action === "restore") {
+                await taskService.restore(workspaceId, projectId, taskId);
+                toast.success("Task restored successfully");
+            } else {
+                await taskService.archive(workspaceId, projectId, taskId);
+                toast.success("Task archived successfully");
+            }
+
+            succeeded = true;
+        } catch (error) {
+            toast.error(
+                error.response?.data?.message ||
+                `Unable to ${action} task`
+            );
+
+            // Reconcile in case the task changed in another browser, or a
+            // successful mutation's network response was lost.
+            if (mountedRef.current) {
+                setRevision((value) => value + 1);
+            }
+        } finally {
+            // Refresh this browser even if its Socket.IO connection is offline.
+            // The backend publishes to other browsers and workspace analytics.
+            useRealtimeStore.getState().invalidate(workspaceId, projectId);
+
+            archivePendingRef.current = false;
+            if (mountedRef.current) {
+                setArchivePending(false);
+                setConfirmAction(null);
+                setDeletePhrase("");
+
+                if (succeeded) {
+                    onClose();
+                }
+            }
+        }
+    };
+
     return (
         <dialog
             ref={dialogRef}
             onCancel={(event) => {
                 event.preventDefault();
 
-                if (!busy) {
+                if (!busy && !archivePendingRef.current) {
                     onClose();
                 }
             }}
@@ -151,7 +245,9 @@ export default function TaskDetailsModal({
 
                 <button
                     type="button"
-                    onClick={onClose}
+                    onClick={() => {
+                        if (!busy && !archivePendingRef.current) onClose();
+                    }}
                     disabled={busy}
                     aria-label="Close task details"
                     className="rounded-lg bg-slate-800 p-2
@@ -261,7 +357,99 @@ export default function TaskDetailsModal({
                         </p>
                     </section>
 
-                    {/* Discussion */}
+                    {/* Task archive / restore controls */}
+                    {canManageArchive && (
+                        <div className="mt-6 rounded-xl border border-slate-700 p-4">
+                            {confirmationOpen ? (
+                                <>
+                                    <p className="text-sm font-medium">
+                                        {deleting
+                                            ? "Permanently delete this task?"
+                                            : isArchived ? "Restore this task?" : "Archive this task?"}
+                                    </p>
+                                    <p className="mt-2 text-xs leading-relaxed text-slate-400">
+                                        {deleting
+                                            ? "This task, all its comments and its activity history will be deleted. This action cannot be undone."
+                                            : isArchived
+                                                ? "The task will return to the active list, Kanban board and analytics."
+                                                : "The task will disappear from active tasks, the board and analytics. Its comments and activity history will be preserved."}
+                                    </p>
+                                    {deleting && (
+                                        <label className="mt-4 block text-sm text-red-300">
+                                            Type DELETE to confirm
+                                            <input
+                                                type="text"
+                                                value={deletePhrase}
+                                                onChange={(event) => setDeletePhrase(event.target.value)}
+                                                disabled={busy}
+                                                autoComplete="off"
+                                                spellCheck={false}
+                                                className="mt-2 block w-full rounded-lg border border-red-500/40 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-red-400 disabled:opacity-50"
+                                            />
+                                        </label>
+                                    )}
+                                    <div className="mt-4 flex flex-wrap gap-2">
+                                        <button
+                                            type="button"
+                                            onClick={handleArchiveChange}
+                                            disabled={busy || (deleting && !deleteConfirmed)}
+                                            className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium text-white disabled:opacity-50 ${
+                                                action === "restore" ? "bg-indigo-600 hover:bg-indigo-500" : "bg-red-600 hover:bg-red-500"
+                                            }`}
+                                        >
+                                            {archivePending ? (
+                                                <>
+                                                    <Loader2 size={15} className="animate-spin" />
+                                                    {deleting ? "Deleting..." : isArchived ? "Restoring..." : "Archiving..."}
+                                                </>
+                                            ) : (
+                                                deleting ? "Delete permanently" : isArchived ? "Confirm restore" : "Confirm archive"
+                                            )}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setConfirmAction(null);
+                                                setDeletePhrase("");
+                                            }}
+                                            disabled={busy}
+                                            className="rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-300 hover:bg-slate-800 disabled:opacity-50"
+                                        >
+                                            Cancel
+                                        </button>
+                                    </div>
+                                </>
+                            ) : (
+                                <div className="flex flex-wrap gap-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => beginConfirmation(archiveAction)}
+                                        disabled={busy}
+                                        className={`inline-flex items-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium disabled:opacity-50 ${
+                                            isArchived
+                                                ? "border-indigo-500/30 text-indigo-300 hover:bg-indigo-500/10"
+                                                : "border-red-500/30 text-red-400 hover:bg-red-500/10"
+                                        }`}
+                                    >
+                                        {isArchived ? <RotateCcw size={16} /> : <Archive size={16} />}
+                                        {isArchived ? "Restore task" : "Archive task"}
+                                    </button>
+                                    {canDeletePermanently && (
+                                        <button
+                                            type="button"
+                                            onClick={() => beginConfirmation("delete")}
+                                            disabled={busy}
+                                            className="inline-flex items-center gap-2 rounded-lg border border-red-500/30 px-4 py-2 text-sm font-medium text-red-400 hover:bg-red-500/10 disabled:opacity-50"
+                                        >
+                                            <Trash2 size={16} />
+                                            Delete permanently
+                                        </button>
+                                    )}
+                                </div>
+                            )}
+                        </div>
+                    )}
+
                     {/* Task collaboration tabs */}
                     <div className="mt-8">
                         <div className="flex gap-6 border-b border-slate-700">
@@ -301,8 +489,8 @@ export default function TaskDetailsModal({
                                 projectId={projectId}
                                 taskId={taskId}
                                 currentRole={currentRole}
-                                readOnly={readOnly}
-                                onBusyChange={setBusy}
+                                readOnly={readOnly || archivePending}
+                                onBusyChange={setCommentsBusy}
                             />
                         </div>
 

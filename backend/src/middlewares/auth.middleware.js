@@ -26,7 +26,7 @@ export const protect = asyncHandler(async (req, res, next) => {
     throw new ApiError(401, "Invalid or expired access token");
   }
 
-  const user = await User.findById(decoded.sub)
+  const user = await User.findOne({ _id: decoded.sub, deletedAt: null })
     .select("_id name email avatar");
 
   if (!user) {

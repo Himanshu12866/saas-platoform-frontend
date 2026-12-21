@@ -28,9 +28,25 @@ export const workspaceService = {
     return response.data.data;
   },
 
+  deletePermanently: async (workspaceId, confirmation) => {
+    const response = await api.delete(
+      `/workspaces/${workspaceId}`,
+      { data: { confirmation } }
+    );
+
+    return response.data.data;
+  },
+
   getMembers: async (workspaceId) => {
     const response = await api.get(
       `/workspaces/${workspaceId}/members`
+    );
+
+    return response.data.data;
+  },
+  getAnalytics: async (workspaceId) => {
+    const response = await api.get(
+      `/workspaces/${workspaceId}/analytics`
     );
 
     return response.data.data;

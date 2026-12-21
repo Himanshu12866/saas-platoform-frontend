@@ -4,6 +4,7 @@ import { env } from "../../config/env.js";
 import {
   registerSchema,
   loginSchema,
+  deleteAccountSchema,
 } from "./auth.validation.js";
 
 import {
@@ -11,6 +12,7 @@ import {
   loginUser,
   refreshSession,
   logoutUser,
+  deleteAccount,
 } from "./auth.service.js";
 
 const cookieOptions = {
@@ -100,5 +102,23 @@ export const getMe = asyncHandler(async (req, res) => {
   res.status(200).json({
     success: true,
     data: req.user,
+  });
+});
+
+export const removeAccount = asyncHandler(async (req, res) => {
+  const { password, confirmation } = deleteAccountSchema.parse(req.body);
+
+  const result = await deleteAccount({
+    userId: req.user.id,
+    password,
+    confirmation,
+  });
+
+  res.clearCookie("refreshToken", cookieOptions);
+
+  res.status(200).json({
+    success: true,
+    message: "Account permanently deleted",
+    data: result,
   });
 });

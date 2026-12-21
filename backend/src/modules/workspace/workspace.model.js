@@ -17,6 +17,14 @@ const workspaceSchema = new mongoose.Schema(
       default: "",
     },
 
+    // Serializes child creation against workspace deletion.
+    mutationRevision: {
+      type: Number,
+      default: 0,
+      min: 0,
+      select: false,
+    },
+
     createdBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",

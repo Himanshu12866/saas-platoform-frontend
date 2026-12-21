@@ -11,6 +11,7 @@ import {
   getWorkspaceById,
   updateWorkspace,
   getWorkspaceMembers,
+  deleteWorkspacePermanently,
 } from "./workspace.service.js";
 import {
   updateMemberRole,
@@ -134,3 +135,19 @@ export const deleteMember = asyncHandler(
     });
   }
 );
+
+// Delete an entire workspace (owner and exact-name confirmation required)
+export const remove = asyncHandler(async (req, res) => {
+  const result = await deleteWorkspacePermanently({
+    workspaceId: req.workspace.id,
+    requesterId: req.user.id,
+    requesterRole: req.workspace.role,
+    confirmation: req.body?.confirmation,
+  });
+
+  res.status(200).json({
+    success: true,
+    message: "Workspace permanently deleted",
+    data: result,
+  });
+});

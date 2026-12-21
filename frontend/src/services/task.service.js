@@ -77,6 +77,14 @@ export const taskService = {
     return response.data.data;
   },
 
+  deletePermanently: async (workspaceId, projectId, taskId) => {
+    const response = await api.delete(
+      `${baseUrl(workspaceId, projectId)}/${taskId}`
+    );
+
+    return response.data.data;
+  },
+
   getSummary: async (workspaceId, projectId) => {
     const response = await api.get(
       `${baseUrl(workspaceId, projectId)}/summary`

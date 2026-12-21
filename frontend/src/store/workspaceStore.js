@@ -92,4 +92,22 @@ export const useWorkspaceStore = create((set, get) => ({
       error: null,
     });
   },
+  removeWorkspaceFromCache: (workspaceId) => {
+    const { ownerId, status } = get();
+
+    // Prevent an older API response from restoring stale data.
+    requestVersion++;
+
+    set((state) => ({
+      workspaces: state.workspaces.filter(
+        (workspace) =>
+          String(workspace._id) !== String(workspaceId)
+      ),
+    }));
+
+    // Restart any interrupted workspace-list request.
+    if (status === "loading" && ownerId) {
+      void get().fetchWorkspaces(ownerId);
+    }
+  },
 }));

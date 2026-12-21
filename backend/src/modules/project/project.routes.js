@@ -7,6 +7,7 @@ import {
   update,
   archive,
   restore,
+  remove,
 } from "./project.controller.js";
 
 import {
@@ -68,6 +69,13 @@ router.patch(
   "/:projectId/restore",
   manageProjects,
   restore
+);
+
+// Delete an archived project (workspace owner only)
+router.delete(
+  "/:projectId",
+  requireWorkspaceRole(WORKSPACE_ROLES.OWNER),
+  remove
 );
 
 export default router;

@@ -14,7 +14,7 @@ import {
     useRealtimeStore,
     getProjectKey,
 } from "@/store/realtimeStore";
-
+import { useWorkspaceStore } from "@/store/workspaceStore";
 export function useProjectRealtime({
     workspaceId,
     projectId,
@@ -63,6 +63,8 @@ export function useProjectRealtime({
 
                     if (error || !response?.success) {
                         setConnected(false);
+                        // Reconcile after an offline membership or project deletion.
+                        invalidate();
                         return;
                     }
 
@@ -86,6 +88,15 @@ export function useProjectRealtime({
             }
         };
 
+        const handleWorkspaceDeleted = (data) => {
+            if (String(data?.workspaceId).toLowerCase() !==
+                String(workspaceId).toLowerCase()) return;
+
+            setConnected(false);
+            // A full navigation clears this deleted workspace's cached state.
+            window.location.replace("/dashboard");
+        };
+
         const handleDisconnect = (reason) => {
             setConnected(false);
 
@@ -107,6 +118,7 @@ export function useProjectRealtime({
 
         socket.on("connect", handleConnect);
         socket.on("project:changed", handleProjectChanged);
+        socket.on("workspace:deleted", handleWorkspaceDeleted);
         socket.on("disconnect", handleDisconnect);
         socket.on("connect_error", handleConnectError);
 
@@ -122,6 +134,7 @@ export function useProjectRealtime({
                 handleProjectChanged
             );
 
+            socket.off("workspace:deleted", handleWorkspaceDeleted);
             socket.off("disconnect", handleDisconnect);
 
             socket.off(

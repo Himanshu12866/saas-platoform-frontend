@@ -14,6 +14,7 @@ import {
   updateTask,
   updateTaskStatus,
   setTaskArchived,
+  deleteTaskPermanently,
   getTaskSummary,
 } from "./task.service.js";
 import { moveTaskSchema } from "./task.validation.js";
@@ -145,6 +146,22 @@ export const restore = asyncHandler(async (req, res) => {
     success: true,
     message: "Task restored successfully",
     data: task,
+  });
+});
+
+// Permanently delete an archived task
+export const remove = asyncHandler(async (req, res) => {
+  const result = await deleteTaskPermanently({
+    workspaceId: req.workspace.id,
+    projectId: req.params.projectId,
+    taskId: req.params.taskId,
+    requesterRole: req.workspace.role,
+  });
+
+  res.status(200).json({
+    success: true,
+    message: "Task permanently deleted",
+    data: result,
   });
 });
 

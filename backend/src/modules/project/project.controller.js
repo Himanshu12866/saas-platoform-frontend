@@ -13,6 +13,7 @@ import {
   updateProject,
   archiveProject,
   restoreProject,
+  deleteProjectPermanently,
 } from "./project.service.js";
 
 export const create = asyncHandler(async (req, res) => {
@@ -98,5 +99,20 @@ export const restore = asyncHandler(async (req, res) => {
     success: true,
     message: "Project restored successfully",
     data: project,
+  });
+});
+
+// Permanently delete an archived project
+export const remove = asyncHandler(async (req, res) => {
+  const result = await deleteProjectPermanently({
+    workspaceId: req.workspace.id,
+    projectId: req.params.projectId,
+    requesterRole: req.workspace.role,
+  });
+
+  res.status(200).json({
+    success: true,
+    message: "Project permanently deleted",
+    data: result,
   });
 });

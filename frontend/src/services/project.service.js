@@ -50,6 +50,14 @@ export const projectService = {
     return response.data.data;
   },
 
+  deletePermanently: async (workspaceId, projectId) => {
+    const response = await api.delete(
+      `${baseUrl(workspaceId)}/${projectId}`
+    );
+
+    return response.data.data;
+  },
+
   restore: async (workspaceId, projectId) => {
     const response = await api.patch(
       `${baseUrl(workspaceId)}/${projectId}/restore`

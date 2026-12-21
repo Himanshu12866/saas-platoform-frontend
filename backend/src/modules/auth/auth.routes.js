@@ -7,6 +7,7 @@ import {
   refresh,
   logout,
   getMe,
+  removeAccount,
 } from "./auth.controller.js";
 
 import { protect } from "../../middlewares/auth.middleware.js";
@@ -49,5 +50,8 @@ router.post("/refresh", verifyOrigin, refresh);
 router.post("/logout", verifyOrigin, logout);
 
 router.get("/me", protect, getMe);
+
+// Password-protected account deletion over the authenticated API.
+router.delete("/me", verifyOrigin, authLimiter, protect, removeAccount);
 
 export default router;

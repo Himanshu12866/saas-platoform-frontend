@@ -25,3 +25,8 @@ export const loginSchema = z.object({
       "Invalid password"
     ),
 });
+
+export const deleteAccountSchema = z.object({
+  password: loginSchema.shape.password,
+  confirmation: z.literal("DELETE"),
+});

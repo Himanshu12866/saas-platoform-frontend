@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 
 import Link from "next/link";
 import toast from "react-hot-toast";
@@ -18,7 +18,7 @@ import {
   LoaderCircle,
   ListChecks,
 } from "lucide-react";
-
+import DeleteProjectButton from "@/components/project/DeleteProjectButton";
 import { projectService } from "@/services/project.service";
 import { workspaceService } from "@/services/workspace.service";
 
@@ -37,7 +37,7 @@ function ProjectDetails({
 }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
-
+  const router = useRouter();
   const [showEdit, setShowEdit] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -235,6 +235,13 @@ function ProjectDetails({
                 ? "Restore project"
                 : "Archive project"}
             </button>
+            <DeleteProjectButton
+              workspaceId={workspaceId}
+              project={project}
+              currentRole={workspace.role}
+              disabled={busy}
+              onDeleted={() => router.replace(projectsUrl)}
+            />
           </div>
         )}
       </div>

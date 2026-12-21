@@ -1,6 +1,8 @@
 import mongoose from "mongoose";
 
 import Task from "./task.model.js";
+import TaskComment from "./comment/comment.model.js";
+import TaskActivity from "./activity/activity.model.js";
 import Project from "../project/project.model.js";
 
 import WorkspaceMember from
@@ -534,6 +536,65 @@ export const setTaskArchived = async ({
             return task;
         },
     });
+// Permanently delete an archived task and its owned records.
+export const deleteTaskPermanently = async ({
+    workspaceId,
+    projectId,
+    taskId,
+    requesterRole,
+}) => {
+    // Match the owner-only route; do not trust frontend button visibility.
+    if (requesterRole !== WORKSPACE_ROLES.OWNER) {
+        throw new ApiError(403, "Only the workspace owner can permanently delete tasks");
+    }
+
+    const scope = taskFilter(workspaceId, projectId, taskId);
+
+    return withTaskMutation({
+        workspaceId,
+        projectId,
+        operation: async (_project, session) => {
+            // Check archive state in the same atomic delete operation.
+            const task = await Task.findOneAndDelete(
+                {
+                    ...scope,
+                    archivedAt: { $ne: null },
+                },
+                { session }
+            );
+
+            if (!task) {
+                const existing = await Task.exists(scope).session(session);
+
+                if (existing) {
+                    throw new ApiError(409, "Archive the task before permanently deleting it");
+                }
+
+                throw new ApiError(404, "Task not found");
+            }
+
+            const childScope = {
+                workspaceId,
+                projectId,
+                taskId: task._id,
+            };
+
+            // These operations share the transaction. If any fails, the
+            // task, children and project revision are all rolled back.
+            const comments = await TaskComment.deleteMany(childScope, { session });
+            const activities = await TaskActivity.deleteMany(childScope, { session });
+
+            // Historical references in other tasks' activity records are
+            // intentionally retained; only this task's own records are deleted.
+            return {
+                id: String(task._id),
+                deletedComments: comments.deletedCount,
+                deletedActivities: activities.deletedCount,
+            };
+        },
+    });
+};
+
 // Calculate project task statistics
 export const getTaskSummary = async (
     workspaceId,
