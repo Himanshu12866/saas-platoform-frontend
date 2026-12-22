@@ -67,19 +67,13 @@ export const getWorkspaceAnalytics = async (
               {
                 $group: {
                   _id: null,
-
                   total: { $sum: 1 },
-
                   todo: countStatus("TODO"),
-
                   inProgress:
                     countStatus("IN_PROGRESS"),
-
                   inReview:
                     countStatus("IN_REVIEW"),
-
                   done: countStatus("DONE"),
-
                   overdue: {
                     $sum: {
                       $cond: [

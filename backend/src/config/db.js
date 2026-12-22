@@ -7,7 +7,14 @@ const connectDB = async () => {
   });
 
   console.log("MongoDB connected successfully");
-  console.log(`Database: ${connection.connection.name}`);
+  if (env.nodeEnv !== "production") {
+    console.log(`Database: ${connection.connection.name}`);
+  }
+};
+
+export const disconnectDB = async () => {
+  await mongoose.disconnect();
+  console.log("MongoDB disconnected");
 };
 
 export default connectDB;

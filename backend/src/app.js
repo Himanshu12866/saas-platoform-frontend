@@ -14,6 +14,11 @@ import projectRoutes from "./modules/project/project.routes.js";
 import taskRoutes from "./modules/task/task.routes.js";
 const app = express();
 
+// Only trust a proxy count verified for the actual deployment topology.
+app.set("trust proxy", env.trustProxyHops || false);
+app.disable("x-powered-by");
+app.locals.isShuttingDown = false;
+
 app.use(helmet());
 
 app.use(
@@ -23,9 +28,15 @@ app.use(
   }),
 );
 
-// Body parsing middleware — IMPORTANT
+// Do not let browsers or shared caches retain private workspace/API data.
+app.use("/api/v1", (req, res, next) => {
+  res.set("Cache-Control", "no-store");
+  next();
+});
+
+// Body parsing limits
 app.use(express.json({ limit: "1mb" }));
-app.use(express.urlencoded({ extended: true }));
+app.use(express.urlencoded({ extended: true, limit: "100kb", parameterLimit: 100 }));
 
 app.use(cookieParser());
 
@@ -33,9 +44,12 @@ app.use(cookieParser());
 app.get("/api/v1/health", (req, res) => {
   const isConnected = mongoose.connection.readyState === 1;
 
-  res.status(isConnected ? 200 : 503).json({
-    success: isConnected,
-    message: isConnected ? "WorkForge API is running" : "Database unavailable",
+  const ready = isConnected && !app.locals.isShuttingDown;
+  res.status(ready ? 200 : 503).json({
+    success: ready,
+    message: app.locals.isShuttingDown
+      ? "Server shutting down"
+      : isConnected ? "WorkForge API is running" : "Database unavailable",
     database: isConnected ? "connected" : "disconnected",
     uptime: process.uptime(),
     timestamp: new Date().toISOString(),
@@ -47,7 +61,6 @@ app.use("/api/v1/auth", authRoutes);
 app.use("/api/v1/workspaces", workspaceRoutes);
 app.use("/api/v1", invitationRoutes);
 
-app.use("/api/v1/workspaces", workspaceRoutes);
 // Task routes
 app.use(
   "/api/v1/workspaces/:workspaceId/projects/:projectId/tasks",
